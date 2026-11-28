@@ -542,6 +542,20 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         backend="openai_compat",
         default_api_base="https://generativelanguage.googleapis.com/v1beta/openai/",
     ),
+    ProviderSpec(
+        name="zai_coding_plan",
+        keywords=("zai_coding_plan",),
+        env_key="ZAI_CODING_PLAN_API_KEY",
+        display_name="Z.ai Coding Plan",
+        default_api_base="https://api.z.ai/api/coding/paas/v4",
+        strip_model_prefixes=("zai_coding_plan",),
+        model_catalog="builtin",
+        builtin_models=(
+            ProviderModelSpec("glm-5.4", "GLM-5.4"),
+            ProviderModelSpec("glm-5.3", "GLM-5.3"),
+            ProviderModelSpec("glm-5.3-flash", "GLM-5.3-Flash"),
+        ),
+    ),
     # Zhipu (智谱): OpenAI-compatible at open.bigmodel.cn
     ProviderSpec(
         name="zhipu",
