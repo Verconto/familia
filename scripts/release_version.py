@@ -13,6 +13,7 @@ from check_release_identity import check as check_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+BINDING_VERSION = rf"{VERSION}(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?"
 
 
 def version(value: str) -> str:
@@ -25,9 +26,9 @@ def updates(root: Path, admin: Path, backend_version: str, admin_version: str) -
     """Preflight every binding before returning any writes."""
     result: dict[Path, str] = {}
 
-    def bind(path: Path, prefix: str, expected: str, count: int = 1) -> None:
+    def bind(path: Path, prefix: str, expected: str, *, end: str = '"', count: int = 1) -> None:
         text = result.get(path, path.read_text(encoding="utf-8"))
-        pattern = re.compile(f"({prefix})({VERSION})", re.MULTILINE)
+        pattern = re.compile(rf"({prefix}){BINDING_VERSION}(?={end})", re.MULTILINE)
         matches = list(pattern.finditer(text))
         if len(matches) != count:
             raise ValueError(f"{path}: expected {count} release bindings, found {len(matches)}")
@@ -40,14 +41,14 @@ def updates(root: Path, admin: Path, backend_version: str, admin_version: str) -
     bind(identity_path, r'"familia": "', backend_version)
     bind(root / "familia/pyproject.toml", r'^version = "', backend_version)
     bind(root / "familia/src/familia/__init__.py", r'^__version__ = "', backend_version)
-    bind(root / "Dockerfile", r'^ARG FAMILIA_VERSION=', backend_version)
-    bind(root / "docker-compose.yml", r'\$\{FAMILIA_TAG:-', backend_version, 2)
-    bind(root / "docker-compose.memx.yml", r'\$\{MEMX_TAG:-', backend_version, 2)
+    bind(root / "Dockerfile", r'^ARG FAMILIA_VERSION=', backend_version, end=r"[ \t]*$")
+    bind(root / "docker-compose.yml", r'\$\{FAMILIA_TAG:-', backend_version, end=r"\}", count=2)
+    bind(root / "docker-compose.memx.yml", r'\$\{MEMX_TAG:-', backend_version, end=r"\}", count=2)
     bind(admin / "package.json", r'^  "version": "', admin_version)
     bind(admin / "src-tauri/tauri.conf.json", r'^  "version": "', admin_version)
     bind(admin / "src-tauri/Cargo.toml", r'^version = "', admin_version)
     bind(admin / "src-tauri/Cargo.lock", r'^name = "familia-admin"\nversion = "', admin_version)
-    bind(admin / "README.md", r'Admin — `v', admin_version)
+    bind(admin / "README.md", r'Admin — `v', admin_version, end="`")
 
     for relative, admin_prefix, backend_prefix in (
         ("README.md", r'сборка админки `v', r'серверная часть `'),
@@ -55,8 +56,8 @@ def updates(root: Path, admin: Path, backend_version: str, admin_version: str) -
         ("docs/quickstart.md", r'Версия сборки админки \(`v', r'версия серверной части \(`'),
         ("docs/en/quickstart.md", r'Admin build version \(`v', r'backend version \(`'),
     ):
-        bind(root / relative, admin_prefix, admin_version)
-        bind(root / relative, backend_prefix, backend_version)
+        bind(root / relative, admin_prefix, admin_version, end="`")
+        bind(root / relative, backend_prefix, backend_version, end="`")
 
     notes = admin / "release-notes" / f"release-notes-v{admin_version}.md"
     body = notes.read_text(encoding="utf-8")
