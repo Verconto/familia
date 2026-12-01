@@ -40,6 +40,24 @@ def test_list_providers_uses_registry_without_network(monkeypatch):
     assert result[0].catalog_mode == "remote"
 
 
+def test_zai_plan_lists_its_chat_models_before_credentials(monkeypatch):
+    def unexpected_request(*args, **kwargs):
+        raise AssertionError("the built-in plan catalog must work offline")
+
+    monkeypatch.setattr(model_catalog.httpx, "get", unexpected_request)
+    key = "zai_coding_plan"
+    spec = next(p for p in model_catalog.list_providers({}, "chat") if p.key == key)
+    assert (spec.label, spec.auth_kind, spec.configured) == ("Z.ai Coding Plan", "api_key", False)
+    catalog = model_catalog.load_catalog({}, {"kind": "chat", "provider": key, "refresh": True})
+    assert catalog.source == "builtin"
+    assert [m.id for m in catalog.models] == [
+        f"{key}/glm-5.4", f"{key}/glm-5.3", f"{key}/glm-5.3-flash",
+    ]
+    config = {"providers": {"zaiCodingPlan": {"apiKey": "test-key"}}}
+    configured = [p.key for p in model_catalog.list_providers(config, "chat") if p.configured]
+    assert configured == [key]
+
+
 def test_catalog_cache_identity_purpose_and_stale_error(monkeypatch):
     monkeypatch.setattr(model_catalog, "_provider_specs", lambda: (_spec("demo"),))
     cache = {"version": 2, "entries": {}}

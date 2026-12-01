@@ -19,6 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 from loguru import logger
+from pydantic.alias_generators import to_camel
 
 CatalogKind = Literal["chat", "transcription"]
 MAX_MODELS = 10_000
@@ -207,7 +208,9 @@ def _value(section: Any, *names: str, default: Any = None) -> Any:
 
 def _provider_config(config: Any, key: str) -> Mapping[str, Any]:
     providers = _config_section(config, "providers")
-    value = providers.get(key, {}) if isinstance(providers, Mapping) else {}
+    value = providers.get(key)
+    if value is None and to_camel(key) in providers and any(spec.name == key for spec in _provider_specs()):
+        value = providers[to_camel(key)]
     if isinstance(value, Mapping):
         return value
     dump = getattr(value, "model_dump", None)
@@ -273,7 +276,7 @@ def _canonical_key(kind: CatalogKind, value: str) -> str:
         return value
     for spec in (_transcription_specs() if kind == "transcription" else _provider_specs()):
         meta = _meta_from_spec(spec, kind=kind)
-        if meta.key == value:
+        if value in (meta.key, to_camel(meta.key)):
             return meta.settings_alias_for or meta.key
     return value
 
@@ -358,7 +361,7 @@ def list_providers(config: Any, kind: CatalogKind) -> ProviderList:
         for provider, _ in _agent_slot_values(config)
         if provider
     }
-    for name in configured:
+    for name in configured_canonical:
         if name in entries:
             continue
         if kind != "chat":
@@ -628,7 +631,11 @@ def load_catalog(
         pair = _dynamic_chat_pair(req.provider)
     if pair is None:
         return _snapshot(req, status="unsupported", source="none", message="Каталог для поставщика не поддерживается")
-    _spec, meta = pair
+    spec, meta = pair
+    if meta.catalog_mode == "builtin":
+        rows = ({"id": item.id, "label": item.label, "purpose": "chat"} for item in spec.builtin_models)
+        return _snapshot(req, status="available", source="builtin",
+                         models=_extract_models(meta, rows, req.kind, req.current_model))
     section = _provider_config_for(config, req.kind, req.provider)
     api_key = req.api_key if req.api_key is not None else _value(section, "api_key", "apiKey")
     api_base = (req.api_base if req.api_base is not None else _value(section, "api_base", "apiBase")) or meta.default_api_base

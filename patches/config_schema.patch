@@ -2,7 +2,7 @@
 # upstream commit: 1bb712d3488915ca4ed9ccc1a93067ff722f5ab9
 
 diff --git a/nanobot/nanobot/config/schema.py b/nanobot/nanobot/config/schema.py
-index c3e75dc..1c05b40 100644
+index c3e75dc..83951eb 100644
 --- a/nanobot/nanobot/config/schema.py
 +++ b/nanobot/nanobot/config/schema.py
 @@ -33,6 +33,7 @@ class ChannelsConfig(Base):
@@ -26,7 +26,7 @@ index c3e75dc..1c05b40 100644
  class ProvidersConfig(Base):
      """Configuration for LLM providers.
  
-@@ -254,6 +261,7 @@ class ProvidersConfig(Base):
+@@ -254,11 +261,13 @@ class ProvidersConfig(Base):
      openrouter: ProviderConfig = Field(default_factory=ProviderConfig)
      orcarouter: ProviderConfig = Field(default_factory=ProviderConfig)  # OrcaRouter API gateway
      assemblyai: ProviderConfig = Field(default_factory=ProviderConfig)  # AssemblyAI voice transcription
@@ -34,3 +34,9 @@ index c3e75dc..1c05b40 100644
      huggingface: ProviderConfig = Field(default_factory=ProviderConfig)
      skywork: ProviderConfig = Field(default_factory=ProviderConfig)  # Skywork / APIFree API gateway
      deepseek: ProviderConfig = Field(default_factory=ProviderConfig)
+     groq: ProviderConfig = Field(default_factory=ProviderConfig)
+     zhipu: ProviderConfig = Field(default_factory=ProviderConfig)
++    zai_coding_plan: ProviderConfig = Field(default_factory=ProviderConfig)
+     dashscope: ProviderConfig = Field(default_factory=ProviderConfig)
+     modelscope: ProviderConfig = Field(default_factory=ProviderConfig)
+     vllm: ProviderConfig = Field(default_factory=ProviderConfig)

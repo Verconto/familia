@@ -5,6 +5,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from pydantic.alias_generators import to_camel
+
 
 class ModelSettingsError(ValueError):
     """A configuration conflict that must be reported before writing."""
@@ -44,12 +46,13 @@ def _set_alias(mapping: dict[str, Any], keys: tuple[str, ...], value: Any) -> No
     mapping[existing] = value
 
 
-def _raw_provider_config(providers: dict[str, Any], provider: str) -> dict[str, Any]:
+def _raw_provider_key(providers: dict[str, Any], provider: str) -> str:
+    from nanobot.providers.registry import find_by_name
+
+    if find_by_name(provider) and to_camel(provider) in providers:
+        return to_camel(provider)
     wanted = provider.replace("-", "_").lower()
-    for key, value in providers.items():
-        if key.replace("-", "_").lower() == wanted and isinstance(value, dict):
-            return value
-    return {}
+    return next((key for key in providers if key.replace("-", "_").lower() == wanted), provider)
 
 
 def _redact(value: object) -> str | None:
@@ -380,7 +383,8 @@ def apply_slot(
         providers = {}
     if not isinstance(providers, dict):
         raise ModelSettingsError("providers must be an object")
-    config = _raw_provider_config(providers, provider_name)
+    key = _raw_provider_key(providers, provider_name)
+    config = _mapping(providers.get(key))
     # Nanobot serializes camelCase; a leftover alias would win validation.
     if api_key:
         _set_alias(config, ("apiKey", "api_key"), api_key)
@@ -389,12 +393,12 @@ def apply_slot(
     if api_key or api_base:
         if "providers" not in candidate or candidate["providers"] is None:
             candidate["providers"] = providers
-        # Preserve the spelling already used by the input provider map.
-        key = next(
-            (name for name in providers if name.replace("-", "_").lower() == provider_name.replace("-", "_").lower()),
-            provider_name,
-        )
         providers[key] = config
+
+    if provider_name == "zai_coding_plan":
+        plan_key = config.get("apiKey") or config.get("api_key")
+        if not isinstance(plan_key, str) or not plan_key.strip():
+            raise ModelSettingsError("Z.ai Coding Plan requires a Coding Plan API key")
 
     _validate(candidate)
     raw.clear()

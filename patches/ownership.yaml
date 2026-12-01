@@ -492,6 +492,21 @@
       ]
     },
     {
+      "path": "nanobot/nanobot/providers/registry.py",
+      "patch": "providers_registry.patch",
+      "owner": "familia-core",
+      "category": "familia-invariant",
+      "behavior": "Отдельный профиль Z.ai Coding Plan со своим адресом и каталогом GLM.",
+      "native_gap": "В базовой версии есть Zhipu API, но нет отдельного провайдера подписки Z.ai.",
+      "verification": "familia/tests/test_model_catalog.py; familia/tests/test_model_settings.py",
+      "hunks": [
+        {
+          "range": "all",
+          "category": "familia-invariant"
+        }
+      ]
+    },
+    {
       "path": "nanobot/nanobot/providers/transcription.py",
       "patch": "providers_transcription.patch",
       "owner": "familia-core",

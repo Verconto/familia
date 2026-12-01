@@ -5,6 +5,78 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+
+def test_zai_plan_fallback_keeps_ordinary_glm_credentials():
+    from familia.model_settings import ModelSettingsError, apply_slot, resolve_slot
+
+    raw = {"agents": {"defaults": {"provider": "zhipu", "model": "glm-5.3"}},
+           "providers": {"zhipu": {"apiKey": "test-regular-key"}}}
+    options = {"slot": "fallback", "provider": "zai_coding_plan", "model": "zai_coding_plan/glm-5.3-flash"}
+    with pytest.raises(ModelSettingsError, match="Coding Plan API key"):
+        apply_slot(raw, **options)
+    assert resolve_slot(raw, "fallback") is None
+    apply_slot(raw, api_key="test-plan-key", **options)
+    assert resolve_slot(raw, "main")["api_key"] == "test-regular-key"
+    fallback = resolve_slot(raw, "fallback")
+    assert fallback["api_key"] == "test-plan-key"
+    assert fallback["api_base"] == "https://api.z.ai/api/coding/paas/v4"
+
+
+async def test_zai_plan_saved_slot_sends_probe_and_chat_to_subscription(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+
+    import httpx
+    from openai import DefaultAsyncHttpxClient
+    from nanobot.config.schema import Config
+    from nanobot.providers.factory import make_provider
+
+    from familia.cli import graph_admin
+
+    # OpenAI SDK 2 uses httpx; SDK 3 uses httpx2. Intercept the SDK's actual
+    # transport so this check never needs provider credentials or the network.
+    if issubclass(DefaultAsyncHttpxClient, httpx.AsyncClient):
+        sdk_http = httpx
+    else:
+        import httpx2 as sdk_http
+
+    path = tmp_path / "config.json"
+    paid_api = {"apiKey": "test-regular-key", "apiBase": "https://example.test/v1"}
+    path.write_text(json.dumps({"providers": {"zhipu": paid_api, "zaiCodingPlan": {}}}))
+    monkeypatch.setenv("FAMILIA_CONFIG_FILE", str(path))
+    monkeypatch.setenv("FAMILIA_AUDIT_FILE", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"api_key": "test-plan-key"})))
+    model = "zai_coding_plan/glm-5.4"
+    assert graph_admin.main(["agents", "set", "main", "--provider", "zai_coding_plan",
+                             "--model", model, "--request-stdin"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": True}
+    raw = json.loads(path.read_text())
+    assert raw["providers"]["zhipu"] == paid_api
+    assert "zai_coding_plan" not in raw["providers"]
+    calls = []
+
+    def reply(request, response_type):
+        calls.append((str(request.url), request.headers["Authorization"], json.loads(request.content)["model"]))
+        return response_type(200, json={
+            "id": "test", "object": "chat.completion", "created": 1, "model": "glm-5.4",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "ok"}}],
+        })
+
+    async def async_reply(_transport, request):
+        return reply(request, sdk_http.Response)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda _, req: reply(req, httpx.Response))
+    monkeypatch.setattr(sdk_http.AsyncHTTPTransport, "handle_async_request", async_reply)
+    assert graph_admin.main(["agents", "test", "main"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"]
+    provider = make_provider(Config.model_validate(raw))
+    result = await provider.chat([{"role": "user", "content": "hello"}], model=model)
+    assert result.content == "ok"
+    assert calls == [("https://api.z.ai/api/coding/paas/v4/chat/completions",
+                      "Bearer test-plan-key", "glm-5.4")] * 2
+
 
 def test_agents_get_and_set_follow_active_named_profile(
     tmp_path: Path,
